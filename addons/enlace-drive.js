@@ -1,0 +1,341 @@
+/*
+ * Sistema Almacén · v1.13 · Puente a Google Drive (modo app)
+ * ------------------------------------------------------------------
+ * En las PC el sistema lee y escribe la carpeta a través del lanzador PowerShell
+ * (peticiones /__api/estado, info, listar, leer, escribir, crear-carpeta, borrar).
+ * En la app (APK o https://cibereto.github.io/sistema-almacen/) no hay lanzador: este
+ * archivo responde ESAS MISMAS peticiones usando la API de Google Drive sobre la carpeta
+ * del sistema. Así todo el sistema funciona igual sin cambiar nada más.
+ *  - Solo actúa en modo app (https o APK). En las PC no hace nada.
+ *  - Primero se conecta la cuenta de Google ("Conectar con Google Drive").
+ *  - Borrar = mandar a la papelera de Drive (se puede recuperar).
+ *  - Funciones solo de PC (OCR de Windows, explorador de PDF propio, archivo bimestral)
+ *    responden "no disponible en la app".
+ */
+(function () {
+  'use strict';
+
+  var CONFIG = {
+    clientId: '84598715686-ch2c7k9n5r7a596d0o3lrqbq7ne1d0jn.apps.googleusercontent.com',
+    carpetaRaizId: '1Lljwuv91_24EP2ave6XTnHLl5OGOCfBM',
+    alcance: 'https://www.googleapis.com/auth/drive',
+    api: window.__almacenDriveApi || 'https://www.googleapis.com'
+  };
+  var FOLDER = 'application/vnd.google-apps.folder';
+  var CLAVE_TOKEN = 'SistemaAlmacen_DriveToken_v1';
+  var TTL_LISTA = 10000;
+
+  function esModoApp() {
+    try { if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) return true; } catch (e) { /* noop */ }
+    var p = location.protocol;
+    return p === 'https:' || p === 'capacitor:' || p === 'ionic:';
+  }
+  if (!esModoApp()) return;
+  window.__almacenDriveActivo = true;   // enlace-carpeta.js lo usa como si fuera el lanzador
+
+  /* ================================================================ */
+  /* Sesión con Google                                                 */
+  /* ================================================================ */
+  var token = null, tokenVence = 0, cuenta = null, clienteToken = null;
+  try { var t0 = JSON.parse(sessionStorage.getItem(CLAVE_TOKEN) || 'null'); if (t0 && t0.vence > Date.now() + 60000) { token = t0.token; tokenVence = t0.vence; cuenta = t0.cuenta || null; } } catch (e) { /* noop */ }
+  if (window.__almacenDriveTokenFake) { token = window.__almacenDriveTokenFake; tokenVence = Date.now() + 3600e3; }
+
+  function tokenValido() { return !!token && Date.now() < tokenVence - 30000; }
+  function guardarToken() { try { sessionStorage.setItem(CLAVE_TOKEN, JSON.stringify({ token: token, vence: tokenVence, cuenta: cuenta })); } catch (e) { /* noop */ } }
+
+  function cargarGis() {
+    if (window.google && window.google.accounts && window.google.accounts.oauth2) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error('No se pudo cargar el inicio de sesión de Google. Revisa la conexión a internet.')); };
+      document.head.appendChild(s);
+    });
+  }
+  // Debe llamarse desde un clic (Google abre una ventana para elegir la cuenta).
+  function conectar(cambiarCuenta) {
+    // En el APK, si existe el complemento nativo de Google, se usa ese (los visores embebidos no permiten la ventana web de Google).
+    var nativo = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SistemaAlmacenGoogle;
+    if (nativo && typeof nativo.obtenerToken === 'function') {
+      return nativo.obtenerToken({ alcance: CONFIG.alcance, cambiarCuenta: !!cambiarCuenta }).then(function (r) { return aceptarToken(r.token, r.expiraEn || 3500); });
+    }
+    return cargarGis().then(function () {
+      return new Promise(function (resolve, reject) {
+        if (!clienteToken) {
+          clienteToken = window.google.accounts.oauth2.initTokenClient({ client_id: CONFIG.clientId, scope: CONFIG.alcance, callback: function () {} });
+        }
+        clienteToken.callback = function (resp) {
+          if (resp && resp.access_token) aceptarToken(resp.access_token, Number(resp.expires_in) || 3500).then(resolve, reject);
+          else reject(new Error((resp && (resp.error_description || resp.error)) || 'Google no entregó el permiso.'));
+        };
+        clienteToken.error_callback = function (err) { reject(new Error(err && err.type === 'popup_closed' ? 'Se cerró la ventana de Google antes de terminar.' : ((err && err.message) || 'No se pudo abrir la ventana de Google (revisa que no esté bloqueada).'))); };
+        clienteToken.requestAccessToken({ prompt: cambiarCuenta ? 'select_account consent' : (cuenta ? '' : 'consent') });
+      });
+    });
+  }
+  function aceptarToken(t, segundos) {
+    token = t; tokenVence = Date.now() + segundos * 1000;
+    return driveJson('GET', '/drive/v3/about?fields=user(emailAddress,displayName)').then(function (a) {
+      cuenta = a && a.user ? { correo: a.user.emailAddress, nombre: a.user.displayName } : null;
+    }, function () { cuenta = null; }).then(function () {
+      guardarToken(); pintarTarjeta(); limpiarCache();
+      if (window.SistemaAlmacenEnlace && window.SistemaAlmacenEnlace.revisar) window.SistemaAlmacenEnlace.revisar();
+    });
+  }
+  function desconectar() {
+    try { if (token && window.google && window.google.accounts && window.google.accounts.oauth2) window.google.accounts.oauth2.revoke(token, function () {}); } catch (e) { /* noop */ }
+    token = null; tokenVence = 0; cuenta = null;
+    try { sessionStorage.removeItem(CLAVE_TOKEN); } catch (e) { /* noop */ }
+    limpiarCache(); pintarTarjeta();
+    if (window.SistemaAlmacenEnlace && window.SistemaAlmacenEnlace.revisar) window.SistemaAlmacenEnlace.revisar();
+  }
+
+  /* ================================================================ */
+  /* Llamadas a Google Drive                                           */
+  /* ================================================================ */
+  var fetchNativo = window.fetch.bind(window);
+  function errorDom(nombre, mensaje) { var e = new Error(mensaje); e.name = nombre; return e; }
+
+  function drive(metodo, ruta, cuerpo, cabeceras) {
+    if (!tokenValido()) { pintarTarjeta(); return Promise.reject(errorDom('NotAllowedError', 'La conexión con Google Drive no está activa o se venció. Pulsa "Conectar con Google Drive".')); }
+    var h = Object.assign({ Authorization: 'Bearer ' + token }, cabeceras || {});
+    return fetchNativo(CONFIG.api + ruta, { method: metodo, headers: h, body: cuerpo, cache: 'no-store' }).then(function (r) {
+      if (r.status === 401) { token = null; tokenVence = 0; try { sessionStorage.removeItem(CLAVE_TOKEN); } catch (e) { /* noop */ } pintarTarjeta(); throw errorDom('NotAllowedError', 'Se venció la conexión con Google Drive. Pulsa "Conectar con Google Drive" de nuevo.'); }
+      if (r.status === 404) throw errorDom('NotFoundError', 'No existe en Google Drive.');
+      if (r.status === 403) return r.text().then(function (t) { throw errorDom('NotAllowedError', 'Google Drive negó el acceso (' + (t || '').slice(0, 160) + ').'); });
+      if (r.status === 429 || r.status >= 500) throw errorDom('NotReadableError', 'Google Drive está ocupado (' + r.status + '). Intenta de nuevo.');
+      if (!r.ok) return r.text().then(function (t) { throw errorDom('NotReadableError', 'Error ' + r.status + ' de Google Drive: ' + (t || '').slice(0, 160)); });
+      return r;
+    });
+  }
+  function driveJson(metodo, ruta, cuerpo, cabeceras) { return drive(metodo, ruta, cuerpo, cabeceras).then(function (r) { return r.json(); }); }
+
+  /* ---------------- Rutas ↔ archivos de Drive ---------------- */
+  var CAMPOS = 'id,name,mimeType,modifiedTime,size';
+  var hijos = {};   // idCarpeta → { en, lista:[{id,name,mimeType,modifiedTime,size}] }
+  var cola = {};    // ruta → promesa (escrituras en orden)
+  function limpiarCache() { hijos = {}; }
+  function q(s) { return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+
+  function listarHijos(id, forzar) {
+    var c = hijos[id];
+    if (c && !forzar && Date.now() - c.en < TTL_LISTA) return Promise.resolve(c.lista);
+    var lista = [];
+    function pagina(tk) {
+      var url = '/drive/v3/files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=' + encodeURIComponent('nextPageToken,files(' + CAMPOS + ')') +
+        '&q=' + encodeURIComponent("'" + q(id) + "' in parents and trashed = false") + (tk ? '&pageToken=' + encodeURIComponent(tk) : '');
+      return driveJson('GET', url).then(function (r) { lista = lista.concat(r.files || []); return r.nextPageToken ? pagina(r.nextPageToken) : lista; });
+    }
+    return pagina(null).then(function (l) { hijos[id] = { en: Date.now(), lista: l }; return l; });
+  }
+  function hijoPorNombre(lista, nombre) {
+    var n = String(nombre).toLowerCase();
+    var c = lista.filter(function (f) { return String(f.name).toLowerCase() === n; });
+    if (c.length > 1) c.sort(function (a, b) { return String(b.modifiedTime).localeCompare(String(a.modifiedTime)); });
+    return c[0] || null;
+  }
+  // ruta "BASE_DATOS/historial.json" → archivo de Drive (o null)
+  function resolver(ruta) {
+    var partes = String(ruta || '').split('/').filter(Boolean);
+    var actual = { id: CONFIG.carpetaRaizId, name: '', mimeType: FOLDER };
+    var i = 0;
+    function paso(forzado) {
+      if (i >= partes.length) return Promise.resolve(actual);
+      if (actual.mimeType !== FOLDER) return Promise.resolve(null);
+      return listarHijos(actual.id, forzado).then(function (lista) {
+        var h = hijoPorNombre(lista, partes[i]);
+        if (!h && !forzado && hijos[actual.id] && Date.now() - hijos[actual.id].en > 1500) return paso(true); // puede ser nuevo (otra PC)
+        if (!h) return null;
+        actual = h; i++;
+        return paso(false);
+      });
+    }
+    return paso(false);
+  }
+  function padreYNombre(ruta) {
+    var partes = String(ruta || '').split('/').filter(Boolean);
+    var nombre = partes.pop();
+    return { padre: partes.join('/'), nombre: nombre };
+  }
+  function tipoMime(nombre) {
+    var ext = (String(nombre).split('.').pop() || '').toLowerCase();
+    return { json: 'application/json', html: 'text/html', htm: 'text/html', txt: 'text/plain', csv: 'text/csv', pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', zip: 'application/zip', dat: 'application/octet-stream' }[ext] || 'application/octet-stream';
+  }
+  function anotar(idPadre, f) {
+    var c = hijos[idPadre]; if (!c) return;
+    c.lista = c.lista.filter(function (x) { return x.id !== f.id; });
+    if (f && !f.trashed) c.lista.push(f);
+  }
+
+  /* ---------------- Las acciones del "lanzador" ---------------- */
+  function respJson(estado, obj) { return new Response(JSON.stringify(obj), { status: estado, headers: { 'Content-Type': 'application/json; charset=utf-8' } }); }
+  function respError(e) {
+    var n = (e && e.name) || 'NotReadableError';
+    var st = n === 'NotFoundError' ? 404 : n === 'NotAllowedError' ? 403 : n === 'TypeMismatchError' ? 409 : 500;
+    return respJson(st, { ok: false, error: n, mensaje: (e && e.message) || String(e) });
+  }
+  function ms(t) { var d = Date.parse(t || ''); return isNaN(d) ? Date.now() : d; }
+
+  var acciones = {
+    estado: function () {
+      if (!tokenValido()) return Promise.resolve(respJson(200, { lanzador: 'SistemaAlmacen', ok: false, modo: 'google-drive', drive: false, mensaje: 'Conecta tu cuenta de Google con el botón "Conectar con Google Drive".' }));
+      return driveJson('GET', '/drive/v3/files/' + encodeURIComponent(CONFIG.carpetaRaizId) + '?supportsAllDrives=true&fields=id,name,mimeType,capabilities(canAddChildren,canEdit)').then(function (raiz) {
+        return listarHijos(CONFIG.carpetaRaizId, true).then(function (lista) {
+          var llave = !!hijoPorNombre(lista, 'llave_sistema.dat');
+          var bd = hijoPorNombre(lista, 'BASE_DATOS');
+          var p = bd ? listarHijos(bd.id, true).then(function (l2) { return !!hijoPorNombre(l2, 'usuarios.json'); }) : Promise.resolve(false);
+          return p.then(function (usuarios) {
+            var escritura = !!(raiz.capabilities && raiz.capabilities.canAddChildren);
+            var ok = llave && !!bd && escritura;
+            return respJson(200, {
+              lanzador: 'SistemaAlmacen', ok: ok, modo: 'google-drive', nombre: raiz.name, raiz: 'Google Drive › ' + raiz.name + (cuenta ? ' (' + cuenta.correo + ')' : ''),
+              llave: llave, baseDatos: !!bd, usuarios: usuarios, escritura: escritura, drive: true, conflictos: [],
+              mensaje: ok ? '' : (!llave ? 'La carpeta de Drive no tiene llave_sistema.dat: ¿es la carpeta correcta del sistema?' : !bd ? 'La carpeta de Drive no tiene BASE_DATOS.' : 'Tu cuenta no tiene permiso de escritura en la carpeta.')
+            });
+          });
+        });
+      }).catch(function (e) { return respJson(200, { lanzador: 'SistemaAlmacen', ok: false, modo: 'google-drive', drive: false, mensaje: e.name === 'NotFoundError' ? 'No se encontró la carpeta del sistema en Google Drive (o la cuenta conectada no tiene acceso).' : e.message }); });
+    },
+    info: function (p) {
+      return resolver(p.ruta).then(function (f) {
+        if (!f) return respJson(200, { ok: true, existe: false });
+        return respJson(200, { ok: true, existe: true, tipo: f.mimeType === FOLDER ? 'directory' : 'file', nombre: f.name, tam: Number(f.size || 0), mod: ms(f.modifiedTime) });
+      });
+    },
+    listar: function (p) {
+      return resolver(p.ruta).then(function (f) {
+        if (!f) throw errorDom('NotFoundError', 'No existe la carpeta ' + p.ruta);
+        if (f.mimeType !== FOLDER) throw errorDom('TypeMismatchError', p.ruta + ' no es una carpeta.');
+        return listarHijos(f.id, true).then(function (lista) {
+          var vistos = {};
+          var entradas = lista.filter(function (x) { return x.mimeType === FOLDER || x.mimeType.indexOf('application/vnd.google-apps.') !== 0; })
+            .sort(function (a, b) { return String(b.modifiedTime).localeCompare(String(a.modifiedTime)); })
+            .filter(function (x) { var k = x.name.toLowerCase(); if (vistos[k]) return false; vistos[k] = 1; return true; })
+            .map(function (x) { return { nombre: x.name, tipo: x.mimeType === FOLDER ? 'directory' : 'file', tam: Number(x.size || 0), mod: ms(x.modifiedTime) }; });
+          return respJson(200, { ok: true, entradas: entradas });
+        });
+      });
+    },
+    leer: function (p) {
+      return resolver(p.ruta).then(function (f) {
+        if (!f || f.mimeType === FOLDER) return new Response('No existe: ' + p.ruta, { status: 404 });
+        return drive('GET', '/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media&supportsAllDrives=true').then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+          return new Response(buf, { status: 200, headers: { 'Content-Type': f.mimeType || 'application/octet-stream', 'X-Almacen-Mod': String(ms(f.modifiedTime)) } });
+        });
+      });
+    },
+    escribir: function (p, cuerpo) {
+      var ruta = p.ruta;
+      var anterior = cola[ruta] || Promise.resolve();
+      var tarea = anterior.catch(function () {}).then(function () {
+        return resolver(ruta).then(function (f) {
+          if (f && p.soloSiNoExiste === '1') return respJson(200, { ok: true, existia: true });
+          if (f && f.mimeType === FOLDER) throw errorDom('TypeMismatchError', ruta + ' es una carpeta.');
+          var pn = padreYNombre(ruta);
+          return resolver(pn.padre).then(function (padre) {
+            if (!padre || padre.mimeType !== FOLDER) throw errorDom('NotFoundError', 'No existe la carpeta ' + (pn.padre || '(raíz)'));
+            var datos = cuerpo || new Uint8Array(0);
+            if (f) {
+              return driveJson('PATCH', '/upload/drive/v3/files/' + encodeURIComponent(f.id) + '?uploadType=media&supportsAllDrives=true&fields=' + CAMPOS, datos, { 'Content-Type': f.mimeType || tipoMime(pn.nombre) })
+                .then(function (nf) { anotar(padre.id, nf); return respJson(200, { ok: true }); });
+            }
+            var limite = 'almacen' + Math.random().toString(36).slice(2);
+            var meta = JSON.stringify({ name: pn.nombre, parents: [padre.id], mimeType: tipoMime(pn.nombre) });
+            var multi = new Blob(['--' + limite + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + limite + '\r\nContent-Type: ' + tipoMime(pn.nombre) + '\r\n\r\n', datos, '\r\n--' + limite + '--'], { type: 'multipart/related; boundary=' + limite });
+            return driveJson('POST', '/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=' + CAMPOS, multi, { 'Content-Type': 'multipart/related; boundary=' + limite })
+              .then(function (nf) { anotar(padre.id, nf); return respJson(200, { ok: true, creado: true }); });
+          });
+        });
+      });
+      cola[ruta] = tarea;
+      return tarea;
+    },
+    'crear-carpeta': function (p) {
+      return resolver(p.ruta).then(function (f) {
+        if (f) { if (f.mimeType !== FOLDER) throw errorDom('TypeMismatchError', p.ruta + ' es un archivo.'); return respJson(200, { ok: true, existia: true }); }
+        var pn = padreYNombre(p.ruta);
+        return resolver(pn.padre).then(function (padre) {
+          if (!padre || padre.mimeType !== FOLDER) throw errorDom('NotFoundError', 'No existe la carpeta ' + (pn.padre || '(raíz)'));
+          return driveJson('POST', '/drive/v3/files?supportsAllDrives=true&fields=' + CAMPOS, JSON.stringify({ name: pn.nombre, mimeType: FOLDER, parents: [padre.id] }), { 'Content-Type': 'application/json' })
+            .then(function (nf) { anotar(padre.id, nf); return respJson(200, { ok: true }); });
+        });
+      });
+    },
+    borrar: function (p) {
+      return resolver(p.ruta).then(function (f) {
+        if (!f) return respJson(200, { ok: true, noExistia: true });
+        var verificar = (f.mimeType === FOLDER && p.recursivo !== '1') ? listarHijos(f.id, true).then(function (l) { if (l.length) throw errorDom('InvalidModificationError', 'La carpeta no está vacía.'); }) : Promise.resolve();
+        return verificar.then(function () {
+          return driveJson('PATCH', '/drive/v3/files/' + encodeURIComponent(f.id) + '?supportsAllDrives=true&fields=id,trashed', JSON.stringify({ trashed: true }), { 'Content-Type': 'application/json' });
+        }).then(function () {
+          var pn = padreYNombre(p.ruta);
+          return resolver(pn.padre).then(function (padre) { if (padre && hijos[padre.id]) hijos[padre.id].lista = hijos[padre.id].lista.filter(function (x) { return x.id !== f.id; }); return respJson(200, { ok: true }); });
+        });
+      });
+    }
+  };
+  acciones.redetectar = acciones.estado;
+
+  // Las peticiones /__api/… del sistema se responden aquí (con Google Drive).
+  window.fetch = function (entrada, init) {
+    var url;
+    try { url = new URL(typeof entrada === 'string' ? entrada : entrada.url, location.href); } catch (e) { return fetchNativo(entrada, init); }
+    var i = url.pathname.indexOf('/__api/');
+    if (url.origin !== location.origin || i < 0) return fetchNativo(entrada, init);
+    var accion = url.pathname.slice(i + 7);
+    var p = {}; url.searchParams.forEach(function (v, k) { p[k] = v; });
+    var h = acciones[accion];
+    if (!h) return Promise.resolve(respJson(404, { ok: false, error: 'NotFoundError', mensaje: 'Acción desconocida: ' + accion + ' (no disponible en la app; solo en las computadoras con el lanzador).' }));
+    var cuerpo = init && init.body;
+    var lectura = cuerpo instanceof Blob ? cuerpo.arrayBuffer().then(function (b) { return new Uint8Array(b); }) : Promise.resolve(cuerpo);
+    return lectura.then(function (b) { return h(p, b); }).catch(respError);
+  };
+
+  /* ================================================================ */
+  /* Tarjeta "Conectar con Google Drive" (pantalla de inicio)          */
+  /* ================================================================ */
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pintarTarjeta() {
+    var login = document.getElementById('authLoginPanel');
+    if (!login) return;
+    var t = document.getElementById('driveConexion');
+    if (!t) {
+      t = document.createElement('div'); t.id = 'driveConexion';
+      login.insertBefore(t, login.firstChild);
+    }
+    var ok = tokenValido();
+    t.className = 'mb-3 rounded-xl border px-3 py-3 text-xs ' + (ok ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-blue-200 bg-blue-50 text-blue-950');
+    t.innerHTML = ok
+      ? '<div class="flex flex-wrap items-center justify-between gap-2"><p><i class="fab fa-google-drive mr-1"></i><strong>Google Drive conectado</strong>' + (cuenta ? '<br><span class="text-[11px]">' + esc(cuenta.correo) + '</span>' : '') + '</p><button type="button" id="driveCambiar" class="rounded-lg border border-emerald-300 bg-white px-2 py-1 text-[11px] font-bold">Cambiar cuenta</button></div>'
+      : '<p class="mb-2"><i class="fab fa-google-drive mr-1"></i><strong>Versión app:</strong> primero conecta la cuenta de Google donde está la carpeta del sistema.</p><button type="button" id="driveConectar" class="w-full rounded-lg bg-blue-700 px-3 py-2 text-sm font-bold text-white"><i class="fab fa-google mr-1"></i>Conectar con Google Drive</button><p id="driveError" class="mt-2 hidden font-semibold text-rose-700"></p>';
+    var b = document.getElementById('driveConectar') || document.getElementById('driveCambiar');
+    if (b) b.onclick = function () {
+      b.disabled = true;
+      conectar(b.id === 'driveCambiar').catch(function (e) {
+        var er = document.getElementById('driveError'); if (er) { er.textContent = e.message || String(e); er.classList.remove('hidden'); } else alert(e.message || e);
+      }).then(function () { b.disabled = false; });
+    };
+    pintarAvisoSesion();
+  }
+  // Dentro del sistema: aviso para renovar la conexión cuando está por vencer o se venció.
+  function pintarAvisoSesion() {
+    var sesion = false; try { sesion = !!currentSessionAccount; } catch (e) { /* noop */ }
+    var falta = tokenVence - Date.now();
+    var mostrar = sesion && (!tokenValido() || falta < 5 * 60 * 1000);
+    var a = document.getElementById('driveRenovar');
+    if (!mostrar) { if (a) a.remove(); return; }
+    if (!a) {
+      a = document.createElement('div'); a.id = 'driveRenovar'; a.className = 'no-print';
+      a.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:9999;background:#1e3a8a;color:#fff;padding:8px 12px;border-radius:10px;font:600 12px Inter,Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center';
+      document.body.appendChild(a);
+    }
+    a.innerHTML = '<span>' + (tokenValido() ? 'La conexión con Google Drive vence pronto.' : 'Se venció la conexión con Google Drive: no se guardará nada hasta renovarla.') + '</span><button type="button" style="background:#fff;color:#1e3a8a;border-radius:8px;padding:4px 10px;font-weight:800">Renovar</button>';
+    a.querySelector('button').onclick = function () { conectar(false).then(pintarAvisoSesion, function (e) { alert(e.message || e); }); };
+  }
+  setInterval(pintarAvisoSesion, 30000);
+  document.addEventListener('DOMContentLoaded', pintarTarjeta);
+  if (document.readyState !== 'loading') setTimeout(pintarTarjeta, 0);
+
+  window.SistemaAlmacenDrive = { conectar: conectar, desconectar: desconectar, conectado: tokenValido, cuenta: function () { return cuenta; }, config: CONFIG, _resolver: resolver, _limpiar: limpiarCache };
+})();

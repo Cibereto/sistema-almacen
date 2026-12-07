@@ -25,7 +25,7 @@
     return '';
   }
   var ORIGIN = baseOrigin();
-  var puedeUsarLanzador = !!ORIGIN && /^(127\.0\.0\.1|localhost|\[::1\])$/i.test(new URL(ORIGIN).hostname);
+  var puedeUsarLanzador = (!!ORIGIN && /^(127\.0\.0\.1|localhost|\[::1\])$/i.test(new URL(ORIGIN).hostname)) || window.__almacenDriveActivo === true;
 
   function domError(name, message) {
     try { return new DOMException(message, name); }
