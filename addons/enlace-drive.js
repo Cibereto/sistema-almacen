@@ -311,6 +311,7 @@
       : '<p class="mb-2"><i class="fab fa-google-drive mr-1"></i><strong>Versión app:</strong> primero conecta la cuenta de Google donde está la carpeta del sistema.</p><button type="button" id="driveConectar" class="w-full rounded-lg bg-blue-700 px-3 py-2 text-sm font-bold text-white"><i class="fab fa-google mr-1"></i>Conectar con Google Drive</button><p id="driveError" class="mt-2 hidden font-semibold text-rose-700"></p>';
     var b = document.getElementById('driveConectar') || document.getElementById('driveCambiar');
     if (b) b.onclick = function () {
+      nativoCancelado = false;
       b.disabled = true;
       conectar(b.id === 'driveCambiar').catch(function (e) {
         var er = document.getElementById('driveError'); if (er) { er.textContent = e.message || String(e); er.classList.remove('hidden'); } else alert(e.message || e);
@@ -318,11 +319,27 @@
     };
     pintarAvisoSesion();
   }
+  // APK: el inicio de Google es nativo, así que se conecta y se renueva solo (sin pulsar nada).
+  function nativoDisponible() {
+    var n = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SistemaAlmacenGoogle;
+    return !!(n && typeof n.obtenerToken === 'function');
+  }
+  var renovandoNativo = false, nativoCancelado = false;
+  function renovarNativo() {
+    if (renovandoNativo || nativoCancelado || !nativoDisponible()) return;
+    if (tokenValido() && tokenVence - Date.now() > 5 * 60 * 1000) return;
+    renovandoNativo = true;
+    conectar(false).then(function () { nativoCancelado = false; }, function (e) {
+      nativoCancelado = true;   // no insistir: queda el botón para reintentar a mano
+      var er = document.getElementById('driveError'); if (er) { er.textContent = e.message || String(e); er.classList.remove('hidden'); }
+    }).then(function () { renovandoNativo = false; pintarAvisoSesion(); });
+  }
+
   // Dentro del sistema: aviso para renovar la conexión cuando está por vencer o se venció.
   function pintarAvisoSesion() {
     var sesion = false; try { sesion = !!currentSessionAccount; } catch (e) { /* noop */ }
     var falta = tokenVence - Date.now();
-    var mostrar = sesion && (!tokenValido() || falta < 5 * 60 * 1000);
+    var mostrar = sesion && (!tokenValido() || (!nativoDisponible() && falta < 5 * 60 * 1000));
     var a = document.getElementById('driveRenovar');
     if (!mostrar) { if (a) a.remove(); return; }
     if (!a) {
@@ -333,7 +350,8 @@
     a.innerHTML = '<span>' + (tokenValido() ? 'La conexión con Google Drive vence pronto.' : 'Se venció la conexión con Google Drive: no se guardará nada hasta renovarla.') + '</span><button type="button" style="background:#fff;color:#1e3a8a;border-radius:8px;padding:4px 10px;font-weight:800">Renovar</button>';
     a.querySelector('button').onclick = function () { conectar(false).then(pintarAvisoSesion, function (e) { alert(e.message || e); }); };
   }
-  setInterval(pintarAvisoSesion, 30000);
+  setInterval(function () { renovarNativo(); pintarAvisoSesion(); }, 30000);
+  setTimeout(renovarNativo, 600); setTimeout(renovarNativo, 2500);
   document.addEventListener('DOMContentLoaded', pintarTarjeta);
   if (document.readyState !== 'loading') setTimeout(pintarTarjeta, 0);
 
