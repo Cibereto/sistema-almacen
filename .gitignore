@@ -1,0 +1,18 @@
+# ===== NUNCA subir datos del almacén ni la llave =====
+BASE_DATOS/
+SALIDA_DIGITAL/
+SALIDA_MANUAL/
+ENTRADAS_ALMACEN/
+ARCHIVO_BIMESTRAL/
+LISTA_CATALOGO/
+PLANTILLAS_SISTEMA/
+llave_sistema.dat
+*.zip
+# Minijuegos (emulador y sus archivos): solo en las PC, no se publican
+addons/emulatorjs/
+addons/games/
+# Archivos temporales de Windows / Office / Google Drive
+desktop.ini
+Thumbs.db
+~$*
+*.tmp

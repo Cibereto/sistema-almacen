@@ -1,0 +1,77 @@
+/* Utilidades usadas por los complementos (enlace, nota por folio, inventarios, lector de facturas)
+   que no están en recursos/tailwind-local.css. Solo añade clases nuevas; no cambia las existentes. */
+.bg-white\/80{background-color:rgb(255 255 255 / .8)}
+.space-y-0\.5>:not([hidden])~:not([hidden]){margin-top:.125rem}
+.space-y-1>:not([hidden])~:not([hidden]){margin-top:.25rem}
+.bg-amber-200{background-color:#fde68a}.bg-sky-200{background-color:#bae6fd}.text-sky-900{color:#0c4a6e}
+.ml-2{margin-left:.5rem}.gap-0\.5{gap:.125rem}.min-w-\[3\.2rem\]{min-width:3.2rem}
+.text-teal-300{color:#5eead4}.hover\:bg-teal-800:hover{background-color:#115e59}.hover\:bg-rose-700:hover{background-color:#be123c}
+.align-top{vertical-align:top}.h-full{height:100%}.leading-snug{line-height:1.375}.list-disc{list-style-type:disc}
+.max-h-64{max-height:16rem}.max-w-full{max-width:100%}.min-w-\[1100px\]{min-width:1100px}.min-w-\[260px\]{min-width:260px}
+.p-10{padding:2.5rem}.pl-5{padding-left:1.25rem}.w-80{width:20rem}.w-\[34\%\]{width:34%}.z-\[135\]{z-index:135}
+@media (min-width:640px){.sm\:p-4{padding:1rem}}
+.ring-amber-400{--tw-ring-color:#fbbf24}.text-amber-500{color:#f59e0b}
+@media (min-width:640px){.sm\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.bg-fuchsia-100{background-color:#fae8ff}.text-fuchsia-800{color:#86198f}.bg-sky-100{background-color:#e0f2fe}.text-sky-800{color:#075985}
+.bg-red-700{background-color:#b91c1c}.bg-red-800{background-color:#991b1b}.hover\:bg-red-800:hover{background-color:#991b1b}.text-red-200{color:#fecaca}
+.hover\:text-amber-900:hover{color:#78350f}.border-slate-900{border-color:#0f172a}.pb-2{padding-bottom:.5rem}
+.h-\[42vh\]{height:42vh}.h-\[96vh\]{height:96vh}
+@media (min-width:640px){.sm\:col-span-3{grid-column:span 3/span 3}}
+
+/* v1.4 · Papelería de Marly DAF y Excel de entradas (OCR) */
+.bg-rose-900{--tw-bg-opacity:1;background-color:rgb(136 19 55 / var(--tw-bg-opacity))}
+.border-rose-300{--tw-border-opacity:1;border-color:rgb(253 164 175 / var(--tw-border-opacity))}
+.hover\:border-rose-300:hover{--tw-border-opacity:1;border-color:rgb(253 164 175 / var(--tw-border-opacity))}
+.from-rose-50{--tw-gradient-from:#fff1f2 var(--tw-gradient-from-position);--tw-gradient-to:rgb(255 241 242 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}
+.to-amber-50{--tw-gradient-to:#fffbeb var(--tw-gradient-to-position)}
+.max-h-\[45vh\]{max-height:45vh}
+.hover\:bg-teal-100:hover{--tw-bg-opacity:1;background-color:rgb(204 251 241 / var(--tw-bg-opacity))}
+.py-10{padding-top:2.5rem;padding-bottom:2.5rem}
+.text-teal-700{--tw-text-opacity:1;color:rgb(15 118 110 / var(--tw-text-opacity))}
+.no-underline{text-decoration-line:none}
+
+/* v1.9 · Historial de Entradas, selector de PDF e Inventarios */
+.\-translate-y-1\/2{transform:translateY(-50%)}
+.top-1\/2{top:50%}
+.left-3{left:.75rem}
+.pl-8{padding-left:2rem}
+.bg-emerald-800{--tw-bg-opacity:1;background-color:rgb(6 95 70 / var(--tw-bg-opacity))}
+.hover\:bg-emerald-800:hover{--tw-bg-opacity:1;background-color:rgb(6 95 70 / var(--tw-bg-opacity))}
+.border-0{border-width:0}
+.border-teal-100{--tw-border-opacity:1;border-color:rgb(204 251 241 / var(--tw-border-opacity))}
+.gap-y-1{row-gap:.25rem}
+.hover\:bg-teal-50\/40:hover{background-color:rgb(240 253 250 / .4)}
+.m-3{margin:.75rem}
+.m-auto{margin:auto}
+.mx-3{margin-left:.75rem;margin-right:.75rem}
+.ml-auto{margin-left:auto}
+.mr-auto{margin-right:auto}
+.max-w-\[820px\]{max-width:820px}
+.min-h-\[320px\]{min-height:320px}
+.min-h-\[520px\]{min-height:520px}
+.min-w-\[240px\]{min-width:240px}
+.py-16{padding-top:4rem;padding-bottom:4rem}
+.w-44{width:11rem}
+.ring-2{box-shadow:0 0 0 2px var(--tw-ring-color, rgb(52 211 153))}
+.ring-emerald-400{--tw-ring-color:rgb(52 211 153)}
+@media (min-width:1024px){.lg\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mb-0{margin-bottom:0}
+@media (min-width:640px){.sm\:col-span-2{grid-column:span 2 / span 2}}
+/* v1.10 · Explorador de PDF propio */
+.z-\[150\]{z-index:150}
+.h-\[86vh\]{height:86vh}
+.m-4{margin:1rem}
+.min-w-\[200px\]{min-width:200px}
+.text-rose-400{--tw-text-opacity:1;color:rgb(251 113 133 / var(--tw-text-opacity))}
+/* v1.11 · Entradas↔Salidas, proveedores y archivo bimestral */
+.bg-indigo-950{--tw-bg-opacity:1;background-color:rgb(30 27 75 / var(--tw-bg-opacity))}
+.border-purple-200{--tw-border-opacity:1;border-color:rgb(233 213 255 / var(--tw-border-opacity))}
+.hover\:bg-purple-50:hover{--tw-bg-opacity:1;background-color:rgb(250 245 255 / var(--tw-bg-opacity))}
+.hover\:bg-purple-600:hover{--tw-bg-opacity:1;background-color:rgb(147 51 234 / var(--tw-bg-opacity))}
+.hover\:bg-teal-600:hover{--tw-bg-opacity:1;background-color:rgb(13 148 136 / var(--tw-bg-opacity))}
+.text-purple-950{--tw-text-opacity:1;color:rgb(59 7 100 / var(--tw-text-opacity))}
+.h-5{height:1.25rem}
+.w-5{width:1.25rem}
+.translate-x-0\.5{transform:translateX(.125rem)}
+.translate-x-5{transform:translateX(1.25rem)}
+@media (min-width:640px){.sm\:p-3{padding:.75rem}}

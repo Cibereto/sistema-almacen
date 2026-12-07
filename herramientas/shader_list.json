@@ -1,0 +1,98 @@
+[
+ {
+  "key": "sharp-bilinear",
+  "label": "Bilineal nítido",
+  "cat": "2D",
+  "preset": "interpolation/sharp-bilinear.glslp"
+ },
+ {
+  "key": "xbrz-freescale",
+  "label": "xBRZ (pixel art suave)",
+  "cat": "2D",
+  "preset": "xbrz/xbrz-freescale.glslp"
+ },
+ {
+  "key": "scalefx",
+  "label": "ScaleFX (pixel art, alta calidad)",
+  "cat": "2D",
+  "preset": "scalefx/scalefx.glslp"
+ },
+ {
+  "key": "fsr",
+  "label": "AMD FSR (reescalado para 3D)",
+  "cat": "3D",
+  "preset": "fsr/fsr.glslp"
+ },
+ {
+  "key": "fxaa",
+  "label": "FXAA (antialiasing, 3D)",
+  "cat": "3D",
+  "preset": "anti-aliasing/fxaa.glslp"
+ },
+ {
+  "key": "crt-pi",
+  "label": "CRT ligero (Pi)",
+  "cat": "CRT",
+  "preset": "crt/crt-pi.glslp"
+ },
+ {
+  "key": "crt-gdv-mini",
+  "label": "CRT GDV mini",
+  "cat": "CRT",
+  "preset": "crt/crt-gdv-mini.glslp"
+ },
+ {
+  "key": "crt-nes-mini",
+  "label": "CRT NES mini",
+  "cat": "CRT",
+  "preset": "crt/crt-nes-mini.glslp"
+ },
+ {
+  "key": "scanline",
+  "label": "Líneas de barrido (simple)",
+  "cat": "CRT",
+  "preset": "scanlines/scanline.glslp"
+ },
+ {
+  "key": "lcd-grid-v2",
+  "label": "Pantalla LCD (rejilla)",
+  "cat": "LCD",
+  "preset": "handheld/lcd-grid-v2.glslp"
+ },
+ {
+  "key": "lcd-grid-gba",
+  "label": "LCD de GBA (color real)",
+  "cat": "LCD",
+  "preset": "handheld/lcd-grid-v2-gba-color.glslp"
+ },
+ {
+  "key": "lcd-grid-gbc",
+  "label": "LCD de GB Color (color real)",
+  "cat": "LCD",
+  "preset": "handheld/lcd-grid-v2-gbc-color.glslp"
+ },
+ {
+  "key": "lcd-grid-nds",
+  "label": "LCD de Nintendo DS (color real)",
+  "cat": "LCD",
+  "preset": "handheld/lcd-grid-v2-nds-color.glslp"
+ },
+ {
+  "key": "gba-color",
+  "label": "Color real de GBA",
+  "cat": "Color",
+  "preset": "handheld/gba-color.glslp"
+ },
+ {
+  "key": "gbc-color",
+  "label": "Color real de GB Color",
+  "cat": "Color",
+  "preset": "handheld/gbc-color.glslp"
+ },
+ {
+  "key": "gb-dmg",
+  "label": "Game Boy original (matriz de puntos)",
+  "cat": "LCD",
+  "preset": "handheld/gb-dot-matrix-DMG.glslp"
+ }
+]
