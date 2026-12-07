@@ -25,8 +25,8 @@
   ];
   var DEVICES = [
     { id: 'desktop', label: 'Escritorio', icon: 'fa-desktop', width: '100%' },
-    { id: 'tablet', label: 'Tableta', icon: 'fa-tablet-screen-button', width: '820px' },
-    { id: 'phone', label: 'Móvil', icon: 'fa-mobile-screen', width: '390px' }
+    { id: 'tablet', label: 'Tableta', icon: 'fa-tablet-screen-button', width: '820px', w: 820, h: 1180 },
+    { id: 'phone', label: 'Móvil', icon: 'fa-mobile-screen', width: '390px', w: 390, h: 844 }
   ];
 
   /* ==================================================================== */
@@ -272,7 +272,7 @@
   var frames = {};               /* rol -> {iframe, token, status, account} */
   var blockedLog = new Map();    /* clave -> {role,kind,detail,count,last} */
   var blockedTotal = 0;
-  var state = { open: false, role: null, device: 'desktop', accounts: {}, panel: null, prevOverflow: '' };
+  var state = { open: false, role: null, device: 'desktop', horizontal: false, accounts: {}, panel: null, prevOverflow: '' };
   var tokenSeq = 0;
   var savedAccountPick = {};
 
@@ -419,6 +419,10 @@
       b.addEventListener('click', function () { setDevice(d.id); });
       devGroup.appendChild(b);
     });
+    /* v1.13: girar tableta/móvil entre vertical y horizontal */
+    var btnGirar = el('button', { type: 'button', class: 'aav-pill', 'data-girar': '1', title: 'Girar pantalla (vertical / horizontal)', 'aria-pressed': 'false', style: '--c:#334155' }, [el('i', { class: 'fas fa-rotate', 'aria-hidden': 'true' }), el('span', { class: 'aav-girar-txt', text: 'Vertical' })]);
+    btnGirar.addEventListener('click', function () { state.horizontal = !state.horizontal; setDevice(state.device); });
+    devGroup.appendChild(btnGirar);
 
     var btnReset = el('button', { type: 'button', class: 'aav-btn', title: 'Descarta lo probado y vuelve a cargar esta vista' }, [el('i', { class: 'fas fa-rotate-right', 'aria-hidden': 'true' }), 'Reiniciar']);
     btnReset.addEventListener('click', function () { resetRole(state.role); });
@@ -488,7 +492,35 @@
     ui.device.setAttribute('data-d', id);
     ui.device.style.width = d.width;
     ui.devGroup.querySelectorAll('[data-device]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-device') === id ? 'true' : 'false'); });
+    ajustarPantalla();
   }
+
+  /* v1.13: tableta y móvil se muestran completos, al tamaño real del aparato (vertical u horizontal)
+     y reducidos a escala si no caben en el monitor, en lugar de recortarse. */
+  function ajustarPantalla() {
+    if (!ui || !ui.device) return;
+    var d = DEVICES.filter(function (x) { return x.id === state.device; })[0];
+    var dev = ui.device, girar = ui.devGroup.querySelector('[data-girar]');
+    if (girar) {
+      girar.hidden = !d.w;
+      girar.setAttribute('aria-pressed', state.horizontal ? 'true' : 'false');
+      var t = girar.querySelector('.aav-girar-txt'); if (t) t.textContent = state.horizontal ? 'Horizontal' : 'Vertical';
+    }
+    if (!d.w) {   // escritorio: como siempre
+      ['height', 'position', 'left', 'top', 'transform', 'transformOrigin', 'margin'].forEach(function (k) { dev.style[k] = ''; });
+      return;
+    }
+    var w = state.horizontal ? d.h : d.w, h = state.horizontal ? d.w : d.h;
+    var stage = dev.parentNode, aw = stage.clientWidth - 24, ah = stage.clientHeight - 24;
+    if (aw <= 0 || ah <= 0) { requestAnimationFrame(ajustarPantalla); return; }
+    var esc = Math.min(1, aw / w, ah / h);
+    dev.style.width = w + 'px'; dev.style.height = h + 'px'; dev.style.margin = '0';
+    dev.style.position = 'absolute'; dev.style.left = '50%'; dev.style.top = '12px';
+    dev.style.transformOrigin = 'top center';
+    dev.style.transform = 'translateX(-50%) scale(' + esc.toFixed(3) + ')';
+    dev.title = (state.horizontal ? 'Horizontal' : 'Vertical') + ' · ' + w + '×' + h + ' px' + (esc < 1 ? ' · mostrado al ' + Math.round(esc * 100) + '%' : '');
+  }
+  window.addEventListener('resize', function () { if (state.open) ajustarPantalla(); });
 
   function loadAccounts() {
     return Promise.resolve().then(function () {
@@ -575,9 +607,10 @@
 
   /* ---------------- Paneles laterales ---------------- */
   function togglePanel(name, forceOpen) {
-    if (state.panel === name && !forceOpen) { state.panel = null; ui.side.hidden = true; return; }
+    if (state.panel === name && !forceOpen) { state.panel = null; ui.side.hidden = true; ajustarPantalla(); return; }
     state.panel = name;
     ui.side.hidden = false;
+    ajustarPantalla();
     ui.tabBlocked.setAttribute('aria-selected', name === 'blocked' ? 'true' : 'false');
     ui.tabControls.setAttribute('aria-selected', name === 'controls' ? 'true' : 'false');
     if (name === 'blocked') renderBlocked(); else renderControls();

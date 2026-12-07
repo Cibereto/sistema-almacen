@@ -1,0 +1,12 @@
+SISTEMA ALMACÉN · VERSIÓN PRE-APK (v1.13) · 07-dic-2026
+Base para las 3 computadoras y para la APK (GitHub Pages).
+
+Incluye todo lo de v1.4 a v1.12 y además:
+ - Conexión directa a Google Drive para la versión app/web (addons/enlace-drive.js).
+   En las PC con el lanzador no cambia nada.
+ - Encabezado compacto en celular, vertical u horizontal (addons/encabezado-movil.js).
+ - Visor de rangos: tableta y móvil se ven completos, con botón para girar vertical/horizontal.
+
+No incluye (se conservan los que ya tienes en la carpeta):
+ BASE_DATOS, SALIDA_DIGITAL, SALIDA_MANUAL, LISTA_CATALOGO, PLANTILLAS_SISTEMA,
+ llave_sistema.dat, y los archivos pesados de Minijuegos (addons/emulatorjs, addons/games/retro).

@@ -6,15 +6,17 @@
  *   [Almacén]  [Folio 🔍]  [☰ Menú]
  * y el resto de los botones (incluidos los de ADMIN: Usuarios, Buzón, Actividad, Visor…)
  * se abren en un panel desplegable ordenado en dos columnas.
- * En computadora y tableta (más de 640 px) no cambia nada.
+ * También en el celular girado (horizontal, pantalla de poca altura), como en la APK.
+ * En computadora y tableta no cambia nada.
  */
 (function () {
   'use strict';
   var BP = 640;
+  var CONSULTA = '(max-width:' + BP + 'px), (max-height:520px) and (max-width:1100px)';   // celular vertical u horizontal
 
   var css = '' +
     '#emMenuBtn{display:none}' +
-    '@media (max-width:' + BP + 'px){' +
+    '@media ' + CONSULTA + '{' +
       '#mainHeader{padding:6px 46px 6px 8px!important}' +   /* deja libre el botón (i) Acerca del sistema */
       '#btnAboutSystem{top:9px!important}' +
       '#mainHeader>div{flex-wrap:nowrap!important;gap:6px!important;align-items:center!important}' +
@@ -44,6 +46,14 @@
       '#mainHeader.em-abierto #authSessionToolbar>*{width:100%;text-align:center;justify-content:center}' +
       '#mainHeader.em-abierto #authCurrentUserBadge{grid-column:1/-1}' +
       '#mainHeader.em-abierto .em-acciones>button,#mainHeader.em-abierto #authSessionToolbar>button{min-height:40px}' +
+    '}' +
+    /* celular horizontal: hay más ancho, el panel usa 4 columnas y el título completo */
+    '@media (max-height:520px) and (min-width:' + (BP + 1) + 'px) and (max-width:1100px){' +
+      '#mainHeader.em-abierto .em-acciones{grid-template-columns:repeat(4,1fr);max-height:calc(100vh - 60px)}' +
+      '#mainHeader.em-abierto #authSessionToolbar:not(.hidden){grid-template-columns:repeat(4,1fr)}' +
+      '#mainHeader.em-abierto #folderStatusIndicator,#mainHeader.em-abierto #tamanoTextoControl{grid-column:span 2}' +
+      '#mainHeader.em-abierto #notaBuscarFolioGroup{grid-column:1/-1}' +
+      '#notaBuscarFolioInput{width:90px!important}' +
     '}';
 
   function iniciar() {
@@ -81,7 +91,7 @@
     document.addEventListener('click', function (e) {
       if (header.classList.contains('em-abierto') && !header.contains(e.target)) abrir(false);
     });
-    window.addEventListener('resize', function () { if (window.innerWidth > BP) abrir(false); });
+    window.addEventListener('resize', function () { if (!window.matchMedia(CONSULTA).matches) abrir(false); });
 
     // Punto de color en "Menú": verde si la carpeta está sincronizada, ámbar si no.
     var ind = document.getElementById('folderStatusIndicator');
