@@ -22,7 +22,8 @@
   var ARCHIVO = 'marly_daf.json';
   var CARPETA_ARCHIVO = 'ARCHIVO';
   var LOCAL_KEY = 'SistemaAlmacen_MarlyDAF_v1';
-  var CLAVE_MAESTRA = '921010';
+  // v1.12: contraseña maestra verificada con addons/seguridad.js (ya no está en el código)
+  function claveOk(t) { return typeof window.claveMaestraValida === 'function' && window.claveMaestraValida(t); }
   var TITULO = 'Papelería de Marly DAF';
 
   var TAB_INACTIVO = 'px-4 py-2 rounded-lg text-sm font-bold bg-slate-200 text-slate-700 hover:bg-slate-300 transition flex items-center gap-2';
@@ -534,7 +535,7 @@
       '<button type="button" id="marlyGlobalSeguir" ' + (hayGeneral ? '' : 'disabled') + ' class="rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"><i class="fas fa-arrow-right mr-1"></i>Continuar: capturar nuevo inventario</button>', 'max-w-5xl');
     $('marlyGlobalImprimir').onclick = function () { imprimir(docSobrante(estado.ciclo, lista)); };
     $('marlyGlobalSeguir').onclick = function () {
-      if ($('marlyGlobalClave').value !== CLAVE_MAESTRA) { alert('Contraseña incorrecta.'); $('marlyGlobalClave').focus(); return; }
+      if (!claveOk($('marlyGlobalClave').value)) { alert('Contraseña incorrecta.'); $('marlyGlobalClave').focus(); return; }
       globalAutorizada = true;
       cerrar('marlyGlobalModal');
       abrirCaptura('global', calcular(estado.ciclo));
@@ -696,7 +697,7 @@
   async function cancelarSalida(id) {
     var clave = prompt('Contraseña de autorización para cancelar la nota:');
     if (clave == null) return;
-    if (clave !== CLAVE_MAESTRA) { alert('Contraseña incorrecta.'); return; }
+    if (!claveOk(clave)) { alert('Contraseña incorrecta.'); return; }
     var motivo = prompt('Motivo de la cancelación:') || '';
     try {
       var res = await mutar(function (s) {

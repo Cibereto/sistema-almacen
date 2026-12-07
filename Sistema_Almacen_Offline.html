@@ -405,7 +405,7 @@
                                 <option value="JEF COMPRAS">JEF COMPRAS · consulta general sin edición · único registro</option>
                             </select>
                         </label>
-                        <div id="authAdminRegistrationNote" class="hidden rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900">El registro ADMIN se permite una sola vez. Se reservará la cuenta <strong>ADMINROB</strong> con la contraseña inicial <strong>921010</strong>, de acuerdo con la configuración indicada.</div>
+                        <div id="authAdminRegistrationNote" class="hidden rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900">El registro ADMIN se permite una sola vez. Se reservará la cuenta <strong>ADMINROB</strong> con la <strong>contraseña maestra</strong> como contraseña inicial, de acuerdo con la configuración indicada.</div>
                         <label class="block text-xs font-bold text-slate-700">Nombre de usuario
                             <input id="authRegisterUsername" type="text" required maxlength="32" autocomplete="username" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 text-sm focus:border-indigo-500 focus:outline-none" placeholder="Ej. usuario01">
                         </label>
@@ -2216,7 +2216,7 @@
             const requestedState = !relacionParadoresAutoDeductionsEnabled;
             const password = prompt(`Ingrese la contraseña para ${requestedState ? 'ENCENDER' : 'APAGAR'} el descuento automático de salidas:`);
             if (password === null) return;
-            if (password !== '921010') {
+            if (!(typeof claveMaestraValida === 'function' && claveMaestraValida(password))) {
                 alert('Contraseña incorrecta. El estado del descuento automático no cambió.');
                 return;
             }
@@ -2476,7 +2476,7 @@
         }
 
         // --- PROTECCIÓN DE LA SECCIÓN DECORACIÓN FESTIVA ---
-        const FESTIVITY_SECTION_PASSWORD = '921010';
+        // v1.12: la contraseña maestra ya no está en el código (addons/seguridad.js → BASE_DATOS/seguridad.json).
         function openFestivityPasswordModal() {
             const modal = document.getElementById('festivityPasswordModal');
             const input = document.getElementById('festivityPasswordInput');
@@ -2492,7 +2492,7 @@
             const input = document.getElementById('festivityPasswordInput');
             const error = document.getElementById('festivityPasswordError');
             if (!input || !error) return;
-            if (input.value !== FESTIVITY_SECTION_PASSWORD) {
+            if (!(typeof claveMaestraValida === 'function' && claveMaestraValida(input.value))) {
                 error.classList.remove('hidden');
                 input.select();
                 return;
@@ -3692,7 +3692,7 @@
 
         function confirmDeleteDatabase() {
             let pass = document.getElementById('deleteDbPassword').value;
-            if (pass === '921010') {
+            if ((typeof claveMaestraValida === 'function' && claveMaestraValida(pass))) {
                 if (deleteTargetType === 'catalogo') {
                     if (!catalogUserCanEdit()) { closeDeleteModal(); alert('No tienes permiso para eliminar el Catálogo.'); return; }
                     saveCatalog([]);
@@ -5011,7 +5011,7 @@ td { background: ${c.paperBackground}; color: ${c.textColor}; text-align: ${c.ta
         // La contraseña controla la apertura del editor desde la interfaz principal.
         // Nota: al ser un HTML local, esta validación es de acceso visual y no sustituye
         // un sistema de autenticación de servidor ni protege el código fuente.
-        const NOTE_DESIGN_EDITOR_PASSWORD = '921010';
+        // v1.12: la contraseña maestra ya no está en el código (addons/seguridad.js → BASE_DATOS/seguridad.json).
 
         function openNoteDesignEditor() {
             const passwordModal = document.getElementById('noteDesignPasswordModal');
@@ -5027,7 +5027,7 @@ td { background: ${c.paperBackground}; color: ${c.textColor}; text-align: ${c.ta
         function verifyNoteDesignPassword() {
             const passwordInput = document.getElementById('noteDesignPasswordInput');
             const error = document.getElementById('noteDesignPasswordError');
-            if (passwordInput.value !== NOTE_DESIGN_EDITOR_PASSWORD) {
+            if (!(typeof claveMaestraValida === 'function' && claveMaestraValida(passwordInput.value))) {
                 error.classList.remove('hidden');
                 passwordInput.select();
                 return;
@@ -5681,7 +5681,7 @@ td { background: ${c.paperBackground}; color: ${c.textColor}; text-align: ${c.ta
             const fileName = record.sourceFile || 'este registro';
             const password = prompt(`Ingrese la contraseña para borrar el registro del Excel "${fileName}":`);
             if (password === null) return;
-            if (password !== '921010') {
+            if (!(typeof claveMaestraValida === 'function' && claveMaestraValida(password))) {
                 alert('Contraseña incorrecta. No se eliminó el registro.');
                 return;
             }
@@ -6537,7 +6537,7 @@ La relación principal se conservó; solo se actualizaron las columnas indicadas
         const AUTH_STORE_USERS = 'users';
         const AUTH_STORE_META = 'meta';
         const AUTH_ADMIN_USERNAME = 'ADMINROB';
-        const AUTH_ADMIN_INITIAL_PASSWORD = '921010';
+        // v1.12: la contraseña inicial de ADMIN es la contraseña maestra (verificada con addons/seguridad.js).
         const AUTH_PBKDF2_ITERATIONS = 210000;
         let currentSessionAccount = null;
         let pendingRegistrationFolderHandle = null;
@@ -6898,10 +6898,10 @@ La relación principal se conservó; solo se actualizaron las columnas indicadas
             if (isAdmin) {
                 username.value = AUTH_ADMIN_USERNAME;
                 username.readOnly = true;
-                password.value = AUTH_ADMIN_INITIAL_PASSWORD;
-                confirmPassword.value = AUTH_ADMIN_INITIAL_PASSWORD;
-                password.readOnly = true;
-                confirmPassword.readOnly = true;
+                password.value = '';
+                confirmPassword.value = '';
+                password.readOnly = false;
+                confirmPassword.readOnly = false;
                 password.minLength = 6;
                 confirmPassword.minLength = 6;
             } else {
@@ -6915,7 +6915,7 @@ La relación principal se conservó; solo se actualizaron las columnas indicadas
                 confirmPassword.minLength = 8;
             }
             if (role === 'JEF COMPRAS') adminNote.textContent = 'JEF COMPRAS solo puede registrarse una vez. Tendrá acceso de consulta a todas las secciones, sin permisos para modificar o eliminar información.';
-            else if (isAdmin) adminNote.textContent = 'El registro ADMIN se permite una sola vez. Se reservará la cuenta ADMINROB con la contraseña inicial 921010.';
+            else if (isAdmin) adminNote.textContent = 'El registro ADMIN se permite una sola vez. Se reservará la cuenta ADMINROB con la contraseña maestra como contraseña inicial.';
         }
         // Nombres de subcarpetas reservadas del propio sistema: si alguien selecciona por error
         // una de estas subcarpetas como si fuera la carpeta raíz, el sistema terminaría creando
@@ -6965,7 +6965,7 @@ La relación principal se conservó; solo se actualizaron las columnas indicadas
             if (!['ADMIN','ALMACEN','COMPRAS','JEF COMPRAS'].includes(role)) { authSetMessage('authRegisterError', 'Selecciona un rango válido.'); return; }
             if (role === 'ADMIN' && adminExists) { authSetMessage('authRegisterError', 'Ya existe una cuenta ADMIN. El registro único está cerrado.'); return; }
             if (role === 'JEF COMPRAS' && jefExists) { authSetMessage('authRegisterError', 'Ya existe una cuenta JEF COMPRAS. El registro único está cerrado.'); return; }
-            if (role === 'ADMIN' && (username !== AUTH_ADMIN_USERNAME || password !== AUTH_ADMIN_INITIAL_PASSWORD)) { authSetMessage('authRegisterError', 'La cuenta ADMIN inicial debe utilizar las credenciales reservadas ADMINROB / 921010.'); return; }
+            if (role === 'ADMIN' && (username !== AUTH_ADMIN_USERNAME || !(typeof claveMaestraValida === 'function' && claveMaestraValida(password)))) { authSetMessage('authRegisterError', 'La cuenta ADMIN inicial debe utilizar el usuario reservado ADMINROB y la contraseña maestra.'); return; }
             if (!/^[A-Z0-9._-]{3,32}$/.test(username)) { authSetMessage('authRegisterError', 'El usuario debe tener entre 3 y 32 caracteres: letras, números, punto, guion o guion bajo.'); return; }
             if (users.some(user => user.usernameKey === username)) { authSetMessage('authRegisterError', 'Ese nombre de usuario ya está registrado.'); return; }
             if (!fullName) { authSetMessage('authRegisterError', 'El nombre completo es obligatorio para todos los rangos.'); return; }
@@ -7148,7 +7148,7 @@ La relación principal se conservó; solo se actualizaron las columnas indicadas
             const fullName = document.getElementById('authEmergencyAdminFullName').value.trim();
             const nextPassword = document.getElementById('authEmergencyAdminNewPassword').value;
             const confirmPassword = document.getElementById('authEmergencyAdminConfirmPassword').value;
-            if (masterPassword !== AUTH_ADMIN_INITIAL_PASSWORD) { authSetMessage('authEmergencyAdminError', 'Contraseña maestra de autorización incorrecta.'); return; }
+            if (!(typeof claveMaestraValida === 'function' && claveMaestraValida(masterPassword))) { authSetMessage('authEmergencyAdminError', 'Contraseña maestra de autorización incorrecta.'); return; }
             if (!fullName) { authSetMessage('authEmergencyAdminError', 'Escribe el nombre completo de quien administra el sistema.'); return; }
             if (nextPassword.length < 8 || nextPassword.length > 120) { authSetMessage('authEmergencyAdminError', 'La nueva contraseña debe contener entre 8 y 120 caracteres.'); return; }
             if (nextPassword !== confirmPassword) { authSetMessage('authEmergencyAdminError', 'La confirmación de contraseña no coincide.'); return; }
@@ -7496,7 +7496,7 @@ La relación principal se conservó; solo se actualizaron las columnas indicadas
             }
             const confirmationPassword = prompt(`Para eliminar la cuenta ${user.username} (${user.role}), introduce la contraseña de autorización:`);
             if (confirmationPassword === null) return;
-            if (confirmationPassword !== '921010') {
+            if (!(typeof claveMaestraValida === 'function' && claveMaestraValida(confirmationPassword))) {
                 alert('Contraseña de autorización incorrecta. La cuenta no fue eliminada.');
                 return;
             }
@@ -9937,6 +9937,7 @@ La relación principal se conservó; solo se actualizaron las columnas indicadas
 
 </script>
 <script src="addons/enlace-carpeta.js"></script>
+<script src="addons/seguridad.js"></script>
 <script src="addons/nota-folio.js"></script>
 <script src="addons/imprimir-inventarios.js"></script>
 <script src="addons/folio-compartido.js"></script>

@@ -14,7 +14,8 @@
   if (window.__corregirFoliosCargado) return;
   window.__corregirFoliosCargado = true;
 
-  var CLAVE_MAESTRA = '921010'; // la misma que ya pide "Eliminar registro" en el Historial
+  // v1.12: contraseña maestra verificada con addons/seguridad.js (la misma que pide "Eliminar registro")
+  function claveOk(t) { return typeof window.claveMaestraValida === 'function' && window.claveMaestraValida(t); }
   var PAPELERA = '_ELIMINADAS';
   var VERSIONES = '_VERSIONES_ANTERIORES';
 
@@ -175,7 +176,7 @@
       var pass = $('deleteDbPassword') ? $('deleteDbPassword').value : '';
       var entradas = tipo === 'historial_single' ? getHistorial().filter(function (h) { return h.folio === folio; }) : [];
       var r = origConfirmDelete.apply(this, arguments);
-      var borrado = tipo === 'historial_single' && pass === CLAVE_MAESTRA && entradas.length && !getHistorial().some(function (h) { return h.folio === folio; });
+      var borrado = tipo === 'historial_single' && claveOk(pass) && entradas.length && !getHistorial().some(function (h) { return h.folio === folio; });
       if (borrado && carpeta()) {
         (async function () {
           var movidos = await apartarArchivosDeFolio(String(folio), entradas);
@@ -535,7 +536,7 @@
   async function confirmarAplicar() {
     var elegidos = estado.items.filter(function (i) { return i.accion !== 'mantener'; });
     if (!elegidos.length) return;
-    if (($('cfClave') || {}).value !== CLAVE_MAESTRA) { alert('Contraseña incorrecta.'); return; }
+    if (!claveOk(($('cfClave') || {}).value)) { alert('Contraseña incorrecta.'); return; }
     var resumen = elegidos.map(function (i) { return '• ' + i.titulo + ' → ' + ACCIONES[i.accion]; }).join('\n');
     if (!confirm('Se aplicarán estos cambios:\n\n' + resumen + '\n\nLos archivos eliminados o renumerados se guardan en SALIDA_DIGITAL/' + PAPELERA + ' o ' + VERSIONES + '. ¿Continuar?')) return;
     estado.fase = 'aplicando';

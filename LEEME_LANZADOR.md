@@ -1,5 +1,15 @@
 # Lanzador "Sistema Almacén" y cambios de esta versión
 
+## Versión 1.12
+
+* **Contraseña maestra fuera del código.** El código ya no contiene la contraseña.
+  * Se verifica contra una huella protegida (SHA-256 con sal, 20 000 repeticiones) guardada en `BASE_DATOS/seguridad.json`, que solo existe en Google Drive. La actualización trae ese archivo con la misma contraseña de siempre.
+  * Aplica a todo lo que la pedía: descuento automático y registros de paradores, eliminar registros, editor de diseño, decoración festiva, eliminar cuentas, registro y emergencia de ADMIN, Corregir Folios y Papelería Marly DAF.
+  * **ADMIN puede cambiarla** desde Base de Datos → Historial → "Contraseña maestra". Las demás PC la toman en unos minutos.
+  * Si falta `seguridad.json`, el sistema lo avisa y un ADMIN con sesión iniciada puede crearla desde ese mismo botón.
+* **Modo app** (`addons/modo-app.js`): en la app (APK o página publicada) solo puede iniciar sesión un usuario **ADMIN**. En las PC no cambia nada.
+* Repositorio de código: ver README.md del repositorio (sin datos; los Minijuegos se quedan solo en las PC).
+
 ## Versión 1.11 (lanzador 1.3.0)
 
 1. **Entradas → Inventario (interruptor, sin retroactividad).** El interruptor está en Historial → Entradas y se guarda en `BASE_DATOS/ENTRADAS/entradas.json`, compartido por las 3 PC.
@@ -250,6 +260,8 @@ Primera vez con el lanzador: el navegador usa otra dirección (127.0.0.1), así 
 * `addons/entradas-salidas.js` – Agregar desde entradas, observación en la salida y trazabilidad en las entradas (v1.11).
 * `addons/proveedores-unificar.js` – detector y unificación de proveedores duplicados (v1.11).
 * `addons/archivo-bimestral.js` – archivo bimestral con ZIP y modo automático (v1.11).
+* `addons/seguridad.js` – contraseña maestra verificada contra BASE_DATOS/seguridad.json (v1.12).
+* `addons/modo-app.js` – en la app solo inicia sesión ADMIN (v1.12).
 * `addons/paradores-adelanto.js` – Descuentos por Adelanto de la Quincena Anterior en la Relación de Paradores (v1.5).
 * `addons/excel-ocr-inventario.js` – Excel de entradas desde factura para el Inventario General (v1.4). El HTML solo añade una función para sumar entradas al módulo de Inventarios y la carga de estos dos complementos.
 * `herramientas/lanzador/` – lanzador, instalador y desinstalador.
