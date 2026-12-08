@@ -97,17 +97,83 @@
   var fetchNativo = window.fetch.bind(window);
   function errorDom(nombre, mensaje) { var e = new Error(mensaje); e.name = nombre; return e; }
 
+  // v1.15: máximo 4 peticiones a la vez y reintentos cuando Google responde "ocupado"
+  // (al abrir el sistema se leen muchos archivos seguidos y Google puede frenar las peticiones).
+  var activas = 0, enEspera = [];
+  function turno() { return new Promise(function (res) { if (activas < 4) { activas++; res(); } else enEspera.push(res); }); }
+  function liberar() { var sig = enEspera.shift(); if (sig) sig(); else activas--; }
   function drive(metodo, ruta, cuerpo, cabeceras) {
-    if (!tokenValido()) { pintarTarjeta(); return Promise.reject(errorDom('NotAllowedError', 'La conexión con Google Drive no está activa o se venció. Pulsa "Conectar con Google Drive".')); }
-    var h = Object.assign({ Authorization: 'Bearer ' + token }, cabeceras || {});
-    return fetchNativo(CONFIG.api + ruta, { method: metodo, headers: h, body: cuerpo, cache: 'no-store' }).then(function (r) {
-      if (r.status === 401) { token = null; tokenVence = 0; try { sessionStorage.removeItem(CLAVE_TOKEN); } catch (e) { /* noop */ } pintarTarjeta(); throw errorDom('NotAllowedError', 'Se venció la conexión con Google Drive. Pulsa "Conectar con Google Drive" de nuevo.'); }
-      if (r.status === 404) throw errorDom('NotFoundError', 'No existe en Google Drive.');
-      if (r.status === 403) return r.text().then(function (t) { throw errorDom('NotAllowedError', 'Google Drive negó el acceso (' + (t || '').slice(0, 160) + ').'); });
-      if (r.status === 429 || r.status >= 500) throw errorDom('NotReadableError', 'Google Drive está ocupado (' + r.status + '). Intenta de nuevo.');
-      if (!r.ok) return r.text().then(function (t) { throw errorDom('NotReadableError', 'Error ' + r.status + ' de Google Drive: ' + (t || '').slice(0, 160)); });
-      return r;
-    });
+    if (!tokenValido()) { pintarTarjeta(); registrar('sin-permiso', ruta, 'La conexión con Google se venció o no está activa.'); return Promise.reject(errorDom('NotAllowedError', 'La conexión con Google Drive no está activa o se venció. Pulsa "Conectar con Google Drive".')); }
+    var intento = 0;
+    function uno() {
+      var h = Object.assign({ Authorization: 'Bearer ' + token }, cabeceras || {});
+      return turno().then(function () {
+        return fetchNativo(CONFIG.api + ruta, { method: metodo, headers: h, body: cuerpo, cache: 'no-store' }).then(function (r) { liberar(); return r; }, function (e) { liberar(); throw e; });
+      }).then(function (r) {
+        if (r.status === 401) { token = null; tokenVence = 0; try { sessionStorage.removeItem(CLAVE_TOKEN); } catch (e) { /* noop */ } pintarTarjeta(); registrar('401', ruta, 'Google pidió volver a conectar.'); throw errorDom('NotAllowedError', 'Se venció la conexión con Google Drive. Pulsa "Conectar con Google Drive" de nuevo.'); }
+        if (r.status === 404) throw errorDom('NotFoundError', 'No existe en Google Drive.');
+        if (r.status === 403 || r.status === 429 || r.status >= 500) {
+          return r.text().then(function (t) {
+            var limite = r.status !== 403 || /rateLimit|userRateLimit|quotaExceeded|backendError/i.test(t || '');
+            if (limite && intento < 5) { intento++; return reintentar(); }
+            registrar(String(r.status), ruta, (t || '').replace(/\s+/g, ' ').slice(0, 220));
+            if (r.status === 403) throw errorDom('NotAllowedError', 'Google Drive negó el acceso (' + (t || '').slice(0, 160) + ').');
+            throw errorDom('NotReadableError', 'Google Drive está ocupado (' + r.status + '). Intenta de nuevo.');
+          });
+        }
+        if (!r.ok) return r.text().then(function (t) { registrar(String(r.status), ruta, (t || '').slice(0, 220)); throw errorDom('NotReadableError', 'Error ' + r.status + ' de Google Drive: ' + (t || '').slice(0, 160)); });
+        return r;
+      }, function (e) {
+        if (e && e.name === 'TypeError' && intento < 4) { intento++; return reintentar(); }   // sin señal / red inestable
+        if (e && e.name === 'TypeError') registrar('red', ruta, 'Sin conexión a internet o la red se cortó.');
+        throw e;
+      });
+    }
+    function reintentar() { return new Promise(function (res) { setTimeout(res, 500 * Math.pow(2, intento - 1) + Math.random() * 300); }).then(uno); }
+    return uno();
+  }
+
+  /* ---------------- Registro de fallas (para diagnóstico en la app) ---------------- */
+  var fallas = [];
+  function registrar(tipo, ruta, detalle) {
+    var r = String(ruta || '');
+    try { r = decodeURIComponent(r); } catch (e) { /* noop */ }
+    fallas.unshift({ hora: new Date().toLocaleTimeString(), tipo: tipo, ruta: r.slice(0, 200), detalle: String(detalle || '').slice(0, 300) });
+    if (fallas.length > 60) fallas.length = 60;
+    pintarFallas();
+  }
+  function pintarFallas() {
+    if (!document.body) return;
+    var b = document.getElementById('driveFallas');
+    if (!fallas.length) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement('button'); b.id = 'driveFallas'; b.type = 'button'; b.className = 'no-print';
+      b.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483000;background:#b45309;color:#fff;border:0;border-radius:999px;padding:7px 12px;font:800 12px Inter,Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.35)';
+      b.onclick = verFallas;
+      document.body.appendChild(b);
+    }
+    b.textContent = '⚠ Drive (' + fallas.length + ')';
+  }
+  function verFallas() {
+    var v = document.getElementById('driveFallasVista'); if (v) v.remove();
+    v = document.createElement('div'); v.id = 'driveFallasVista'; v.className = 'no-print';
+    v.style.cssText = 'position:fixed;inset:0;z-index:2147483001;background:rgba(15,23,42,.75);display:flex;align-items:flex-end;justify-content:center';
+    var texto = fallas.map(function (f) { return f.hora + ' · ' + f.tipo + ' · ' + f.ruta + '\n   ' + f.detalle; }).join('\n');
+    v.innerHTML = '<div style="background:#fff;color:#0f172a;width:100%;max-width:720px;max-height:80vh;border-radius:16px 16px 0 0;padding:14px;display:flex;flex-direction:column;gap:8px;font:13px Inter,Arial,sans-serif">' +
+      '<b style="font-size:15px">Fallas al leer o guardar en Google Drive</b>' +
+      '<span style="font-size:12px;color:#475569">Si algo no carga, toma captura de esta lista y mándala para revisarla.</span>' +
+      '<textarea readonly style="flex:1;min-height:40vh;font:11px/1.4 ui-monospace,monospace;border:1px solid #cbd5e1;border-radius:8px;padding:8px"></textarea>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-a="copiar" style="padding:8px 12px;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:800">Copiar</button>' +
+      '<button type="button" data-a="limpiar" style="padding:8px 12px;border-radius:8px;background:#e2e8f0;font-weight:800">Borrar lista</button>' +
+      '<button type="button" data-a="cerrar" style="padding:8px 12px;border-radius:8px;background:#0f172a;color:#fff;font-weight:800">Cerrar</button></div></div>';
+    v.querySelector('textarea').value = texto;
+    v.onclick = function (e) {
+      var a = e.target.getAttribute && e.target.getAttribute('data-a');
+      if (e.target === v || a === 'cerrar') v.remove();
+      else if (a === 'limpiar') { fallas = []; pintarFallas(); v.remove(); }
+      else if (a === 'copiar') { var t = v.querySelector('textarea'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (x) { document.execCommand('copy'); } e.target.textContent = 'Copiado'; }
+    };
+    document.body.appendChild(v);
   }
   function driveJson(metodo, ruta, cuerpo, cabeceras) { return drive(metodo, ruta, cuerpo, cabeceras).then(function (r) { return r.json(); }); }
 
@@ -118,9 +184,16 @@
   function limpiarCache() { hijos = {}; }
   function q(s) { return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
 
+  var listando = {};   // listados en curso (si varias lecturas piden la misma carpeta, se hace una sola petición)
   function listarHijos(id, forzar) {
     var c = hijos[id];
     if (c && !forzar && Date.now() - c.en < TTL_LISTA) return Promise.resolve(c.lista);
+    if (listando[id]) return listando[id];
+    var pr = listarHijosAhora(id).then(function (l) { delete listando[id]; return l; }, function (e) { delete listando[id]; throw e; });
+    listando[id] = pr;
+    return pr;
+  }
+  function listarHijosAhora(id) {
     var lista = [];
     function pagina(tk) {
       var url = '/drive/v3/files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=' + encodeURIComponent('nextPageToken,files(' + CAMPOS + ')') +
@@ -300,7 +373,10 @@
     if (!h) return Promise.resolve(respJson(404, { ok: false, error: 'NotFoundError', mensaje: 'Acción desconocida: ' + accion + ' (no disponible en la app; solo en las computadoras con el lanzador).' }));
     var cuerpo = init && init.body;
     var lectura = cuerpo instanceof Blob ? cuerpo.arrayBuffer().then(function (b) { return new Uint8Array(b); }) : Promise.resolve(cuerpo);
-    return lectura.then(function (b) { return h(p, b); }).catch(respError);
+    return lectura.then(function (b) { return h(p, b); }).catch(function (e) {
+      if (e && e.name !== 'NotFoundError' && accion !== 'estado') registrar(accion, p.ruta || '', (e && e.message) || String(e));
+      return respError(e);
+    });
   };
 
   /* ================================================================ */
@@ -366,5 +442,5 @@
   document.addEventListener('DOMContentLoaded', pintarTarjeta);
   if (document.readyState !== 'loading') setTimeout(pintarTarjeta, 0);
 
-  window.SistemaAlmacenDrive = { conectar: conectar, desconectar: desconectar, conectado: tokenValido, cuenta: function () { return cuenta; }, config: CONFIG, _resolver: resolver, _limpiar: limpiarCache };
+  window.SistemaAlmacenDrive = { fallas: function () { return fallas.slice(); }, verFallas: verFallas, conectar: conectar, desconectar: desconectar, conectado: tokenValido, cuenta: function () { return cuenta; }, config: CONFIG, _resolver: resolver, _limpiar: limpiarCache };
 })();
