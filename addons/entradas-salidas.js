@@ -321,15 +321,25 @@
   /* ================================================================ */
   /* Botón en la Nota de Salida                                        */
   /* ================================================================ */
+  // v1.14: el botón va en la esquina superior derecha de la Nota de Salida (antes estaba abajo).
   function asegurarBoton() {
-    var barra = $('notaSalidaAddRowBar');
-    if (!barra || $('btnDesdeEntradas')) return;
+    var nota = document.querySelector('#firstCopyWrapper .print-container');
+    if (!nota || $('btnDesdeEntradas')) return;
+    if (!$('btnDesdeEntradasCss')) {
+      var st = document.createElement('style'); st.id = 'btnDesdeEntradasCss';
+      st.textContent = '#btnDesdeEntradas{position:absolute;top:-15px;right:12px;z-index:5}' +
+        '#historialEditorContent #btnDesdeEntradas{display:none!important}' +
+        '#main-app.nota-solo-lectura #btnDesdeEntradas{pointer-events:none;opacity:.35}' +
+        '@media print{#btnDesdeEntradas{display:none!important}}';
+      document.head.appendChild(st);
+    }
     var b = document.createElement('button');
     b.type = 'button'; b.id = 'btnDesdeEntradas';
-    b.className = 'bg-teal-700 hover:bg-teal-600 text-white text-sm font-medium px-3.5 py-2 rounded-lg shadow transition flex items-center gap-1.5';
+    b.className = 'no-print bg-teal-700 hover:bg-teal-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-md ring-2 ring-white transition flex items-center gap-1.5';
+    b.title = 'Agregar productos a esta salida tomándolos de las notas de entrada';
     b.innerHTML = '<i class="fas fa-file-import"></i> Agregar desde entradas';
     b.onclick = abrirModal;
-    barra.appendChild(b);
+    nota.appendChild(b);
   }
   asegurarBoton();
   document.addEventListener('DOMContentLoaded', asegurarBoton);

@@ -44,7 +44,9 @@
     var r = await fetch('/__api/leer-pdf?ruta=' + encodeURIComponent(ruta), { headers: H, cache: 'no-store' });
     if (!r.ok) { var j = await r.json().catch(function () { return {}; }); throw new Error(j.mensaje || 'No se pudo leer el PDF.'); }
     var buf = await r.arrayBuffer();
-    return new File([buf], nombre, { type: 'application/pdf', lastModified: mod || Date.now() });
+    var f = new File([buf], nombre, { type: 'application/pdf', lastModified: mod || Date.now() });
+    f.__rutaOriginal = ruta;   // v1.14: el editor de PDF puede reemplazar este archivo al "Guardar"
+    return f;
   }
 
   /* ================================================================ */
@@ -215,12 +217,19 @@
     });
   }
 
+  // v1.14: antes de entregar los PDF al sistema se abren en el editor (visor, ajustes y OCR).
+  function revisarPdfs(fs) {
+    var ed = window.SistemaAlmacenEditorPdf;
+    return ed ? ed.revisar(fs) : Promise.resolve(fs);
+  }
+
   // Entrega los PDF al <input> como si vinieran de la ventana de Windows.
   function entregarAInput(input, files) {
     try {
       var dt = new DataTransfer();
       files.forEach(function (f) { dt.items.add(f); });
       input.files = dt.files;
+      if (window.SistemaAlmacenEditorPdf) Array.prototype.forEach.call(input.files, window.SistemaAlmacenEditorPdf.marcarRevisado);
     } catch (e) { console.error(e); alert('No se pudo entregar el PDF al formulario: ' + (e.message || e)); return; }
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -233,7 +242,8 @@
     if (t.hasAttribute('data-selector-navegador') || !aceptaPdf(t) || !hayLanzador()) return;
     e.preventDefault();
     e.stopPropagation();
-    abrirExplorador({ multiple: t.multiple }).then(function (fs) { if (fs.length) entregarAInput(t, t.multiple ? fs : fs.slice(0, 1)); });
+    abrirExplorador({ multiple: t.multiple }).then(function (fs) { return fs.length ? revisarPdfs(t.multiple ? fs : fs.slice(0, 1)) : []; })
+      .then(function (fs) { if (fs && fs.length) entregarAInput(t, fs); });
   }, true);
 
   // Zonas con arrastrar/soltar (Leer factura, Excel desde factura, Nota de entrada).
@@ -241,6 +251,8 @@
     if (!zona || zona.__selectorPdf) return;
     zona.__selectorPdf = true;
     opciones = opciones || { multiple: input ? input.multiple : true };
+    var entregarOriginal = alElegir;
+    alElegir = function (fs) { revisarPdfs(fs).then(function (r) { if (r && r.length) entregarOriginal(r); }); };
     zona.addEventListener('click', function (e) {
       if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'checkbox') return;
       e.preventDefault(); e.stopPropagation();

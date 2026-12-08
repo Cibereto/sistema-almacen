@@ -276,6 +276,17 @@
     }
   };
   acciones.redetectar = acciones.estado;
+  // v1.14: OCR en la APK con ML Kit de Google (en el propio celular, sin internet).
+  acciones.ocr = function (p, cuerpo) {
+    var n = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SistemaAlmacenOcr;
+    if (!n || typeof n.reconocer !== 'function') return Promise.resolve(respJson(404, { ok: false, error: 'NotSupportedError', mensaje: 'El OCR está disponible en las computadoras con el lanzador y en la APK (actualízala si ya la tienes).' }));
+    var u8 = cuerpo instanceof Uint8Array ? cuerpo : new Uint8Array(cuerpo || 0);
+    var bin = '', paso = 0x8000;
+    for (var i = 0; i < u8.length; i += paso) bin += String.fromCharCode.apply(null, u8.subarray(i, i + paso));
+    return n.reconocer({ imagen: btoa(bin) }).then(function (r) {
+      return respJson(200, { ok: true, idioma: 'es', motor: 'mlkit', palabras: (r && r.palabras) || [] });
+    });
+  };
 
   // Las peticiones /__api/… del sistema se responden aquí (con Google Drive).
   window.fetch = function (entrada, init) {

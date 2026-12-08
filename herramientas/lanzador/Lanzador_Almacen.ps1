@@ -23,7 +23,7 @@ Set-StrictMode -Off
 # como bloque de script; las funciones lo leen y modifican, nunca lo reasignan).
 # ---------------------------------------------------------------------------------------
 $ALM = @{
-    version        = '1.3.0'
+    version        = '1.4.0'
     appDir         = (Join-Path $env:LOCALAPPDATA 'SistemaAlmacen')
     raiz           = $null
     raizFull       = $null
@@ -722,6 +722,34 @@ function Invoke-Api($req) {
             if (-not [System.IO.File]::Exists($r)) { Send-ErrorJson $stream 404 'NotFoundError' 'El PDF no existe o no está disponible.'; return }
             if ((New-Object System.IO.FileInfo($r)).Length -gt 104857600) { Send-ErrorJson $stream 413 'QuotaExceededError' 'El PDF pesa más de 100 MB.'; return }
             Send-Archivo $stream $r $false
+            return
+        }
+        'guardar-pdf' {
+            # v1.4.0 · Editor de PDF: reemplaza el PDF abierto (modo=reemplazar) o guarda una copia junto a él (modo=copia).
+            if ($req.metodo -ne 'POST') { Send-ErrorJson $stream 405 'NotAllowedError' 'Usa POST.'; return }
+            $r = [string]$req.params['ruta']
+            if (-not $r -or -not [System.IO.Path]::IsPathRooted($r) -or -not $r.EndsWith('.pdf', [System.StringComparison]::OrdinalIgnoreCase)) { Send-ErrorJson $stream 400 'TypeError' 'Solo se pueden guardar archivos PDF.'; return }
+            $datos = [byte[]]$req.cuerpo
+            if ($datos.Length -lt 8 -or [System.Text.Encoding]::ASCII.GetString($datos, 0, 5) -ne '%PDF-') { Send-ErrorJson $stream 400 'TypeError' 'El contenido recibido no es un PDF.'; return }
+            $dir = [System.IO.Path]::GetDirectoryName($r)
+            if (-not [System.IO.Directory]::Exists($dir)) { Send-ErrorJson $stream 404 'NotFoundError' 'La carpeta del PDF ya no existe.'; return }
+            $destino = $r
+            if ([string]$req.params['modo'] -eq 'copia') {
+                $base = [System.IO.Path]::GetFileNameWithoutExtension($r)
+                $n = 1
+                do {
+                    $sufijo = ' (editado)'
+                    if ($n -gt 1) { $sufijo = ' (editado ' + $n + ')' }
+                    $destino = [System.IO.Path]::Combine($dir, $base + $sufijo + '.pdf')
+                    $n++
+                } while ([System.IO.File]::Exists($destino) -and $n -lt 500)
+            } elseif (-not [System.IO.File]::Exists($r)) {
+                Send-ErrorJson $stream 404 'NotFoundError' 'El PDF original ya no existe; usa "Guardar copia".'; return
+            }
+            try { Write-ArchivoSeguro $destino $datos }
+            catch [System.UnauthorizedAccessException] { Send-ErrorJson $stream 403 'NotAllowedError' 'No hay permiso para escribir en esa carpeta (o el PDF está abierto en otro programa).'; return }
+            catch { Send-ErrorJson $stream 500 'NotReadableError' ('No se pudo guardar el PDF: ' + $_.Exception.Message); return }
+            Send-Json $stream 200 ([ordered]@{ ok = $true; ruta = $destino; nombre = [System.IO.Path]::GetFileName($destino) })
             return
         }
         'fijar-raiz' {
